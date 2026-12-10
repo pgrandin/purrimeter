@@ -167,6 +167,8 @@ check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'pa
 await page.keyboard.press('Space');
 check(await ev(() => !__p.G.paused && document.activeElement?.id === 'go'), 'resuming from the wave button restores its focus');
 
+await ev(() => document.querySelector('#pads [data-pad="4"]').focus());
+
 const waveBeforeDialog = await ev(() => __p.G.wave);
 await page.keyboard.press('p');
 check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'the pause dialog takes focus');
