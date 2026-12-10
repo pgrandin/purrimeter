@@ -161,6 +161,12 @@ await page.keyboard.press('Escape');
 check(await ev(() => document.getElementById('menu').hidden && document.activeElement?.dataset.pad === '4'),
   'Escape closes the menu and returns focus to its cushion');
 
+await ev(() => document.getElementById('go').focus());
+await page.keyboard.press('p');
+check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'pause from the wave button opens the dialog');
+await page.keyboard.press('Space');
+check(await ev(() => !__p.G.paused && document.activeElement?.id === 'go'), 'resuming from the wave button restores its focus');
+
 const waveBeforeDialog = await ev(() => __p.G.wave);
 await page.keyboard.press('p');
 check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'the pause dialog takes focus');
@@ -184,6 +190,23 @@ await page.keyboard.press('p');
 check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'P reopens the pause dialog');
 await page.keyboard.press('Enter');
 check(await ev(w => !__p.G.paused && __p.G.wave === w, waveBeforeDialog), 'Enter in pause resumes without starting a wave');
+
+await page.click('#home');
+await page.mouse.move(590, 410);
+await page.mouse.wheel({ deltaY: -1200 });
+await ev(() => __p.draw());
+const padTabs = await ev(() => [...document.querySelectorAll('#pads button')].map(b => ({ pad: +b.dataset.pad, tab: b.tabIndex })));
+const offscreen = padTabs.filter(p => p.tab === -1).map(p => p.pad);
+check(offscreen.length > 0, 'zooming in removes offscreen cushions from the Tab order');
+const firstVisible = padTabs.find(p => p.tab === 0)?.pad;
+await ev(i => document.querySelector(`#pads [data-pad="${i}"]`).focus(), firstVisible);
+const tabbedPads = [];
+for (let i = 0; i < padTabs.length; i++) {
+  const pad = await ev(() => document.activeElement?.dataset.pad);
+  if (pad !== undefined) tabbedPads.push(+pad);
+  await page.keyboard.press('Tab');
+}
+check(tabbedPads.length > 0 && tabbedPads.every(pad => !offscreen.includes(pad)), 'Tab skips cushions outside the viewport');
 
 const final = await state();
 writeFileSync('shots/state.json', JSON.stringify({ final, errors, fails }, null, 2));

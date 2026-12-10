@@ -134,7 +134,11 @@ function hideOverlay(restore) {
   syncModal();
   const to = overlayReturn;
   overlayReturn = null;
-  if (restore && to?.isConnected) to.focus({ preventScroll: true });
+  if (!restore) return;
+  update(0);
+  const target = to?.isConnected && to.tabIndex >= 0 && to.getClientRects().length ? to : null;
+  const fallback = padButtons.find(b => b.tabIndex === 0);
+  (target || fallback || $('home')).focus({ preventScroll: true });
 }
 
 function syncModal() {
@@ -155,16 +159,19 @@ function focusPad(i) {
   const b = padButtons[i];
   if (!b || !$('overlay').hidden) return;
   syncPads();
-  b.focus({ preventScroll: true });
+  const target = b.tabIndex === 0 ? b : padButtons.find(other => other.tabIndex === 0);
+  (target || $('home')).focus({ preventScroll: true });
 }
 
 function syncPads() {
   const active = G.phase !== 'title' && G.phase !== 'lost';
   padButtons.forEach((b, i) => {
     const t = G.towers[i];
+    const [x, y, visible] = screen(W.pads[i].x, 0.45, W.pads[i].z);
+    const onScreen = visible && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight;
     const label = `Cushion ${i + 1}: ${t ? `${t.def.name}, level ${t.lvl}` : 'empty'}`;
     if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
-    b.tabIndex = active ? 0 : -1;
+    b.tabIndex = active && onScreen ? 0 : -1;
     b.setAttribute('aria-expanded', String(menuPad === i));
     b.classList.toggle('selected', menuPad === i);
   });
