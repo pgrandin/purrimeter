@@ -18,7 +18,7 @@ page.on('requestfailed', r => errors.push(`requestfailed: ${r.url()} ${r.failure
 page.on('response', r => { if (r.status() >= 400) errors.push(`http ${r.status()}: ${r.url()}`); });
 
 await page.setViewport({ width: 1180, height: 820, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.goto(url + '#test', { waitUntil: 'load' });
+await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
 
 const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -168,7 +168,7 @@ await page.keyboard.press('Tab');
 check(await ev(() => document.activeElement?.id === 'play'), 'Tab stays inside the pause dialog');
 await shot('10-keyboard-pause');
 await page.keyboard.press('Space');
-check(await ev(() => !__p.G.paused && __p.G.wave === waveBeforeDialog), 'Space in pause resumes without starting a wave');
+check(await ev(w => !__p.G.paused && __p.G.wave === w, waveBeforeDialog), 'Space in pause resumes without starting a wave');
 check(await ev(() => document.activeElement?.dataset.pad === '4'), 'closing pause restores cushion focus');
 
 for (let i = 0; i < 30 && await ev(() => document.activeElement?.id !== 'help'); i++) await page.keyboard.press('Tab');
@@ -177,13 +177,13 @@ await page.keyboard.press('Enter');
 check(await ev(() => __p.G.paused && document.activeElement?.id === 'play' && !!document.querySelector('#overlay .howto')),
   'the help dialog takes focus');
 await page.keyboard.press('Space');
-check(await ev(() => !__p.G.paused && __p.G.wave === waveBeforeDialog), 'Space in help resumes without starting a wave');
+check(await ev(w => !__p.G.paused && __p.G.wave === w, waveBeforeDialog), 'Space in help resumes without starting a wave');
 check(await ev(() => document.activeElement?.id === 'help'), 'closing help restores the help button focus');
 
 await page.keyboard.press('p');
 check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'P reopens the pause dialog');
 await page.keyboard.press('Enter');
-check(await ev(() => !__p.G.paused && __p.G.wave === waveBeforeDialog), 'Enter in pause resumes without starting a wave');
+check(await ev(w => !__p.G.paused && __p.G.wave === w, waveBeforeDialog), 'Enter in pause resumes without starting a wave');
 
 const final = await state();
 writeFileSync('shots/state.json', JSON.stringify({ final, errors, fails }, null, 2));
