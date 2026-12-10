@@ -18,7 +18,7 @@ page.on('requestfailed', r => errors.push(`requestfailed: ${r.url()} ${r.failure
 page.on('response', r => { if (r.status() >= 400) errors.push(`http ${r.status()}: ${r.url()}`); });
 
 await page.setViewport({ width: 1180, height: 820, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.reload({ waitUntil: 'load' });
+await page.goto(url + '#test', { waitUntil: 'load' });
 await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
 
 const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -137,7 +137,7 @@ check(frames >= 2, `the real-time loop draws frames (${frames} in 4 s)`);
 await page.screenshot({ path: 'shots/08-live.png' });
 
 // 7. Keyboard-only play: focus a cushion, build and upgrade, and keep dialog Space/Enter off the wave shortcut.
-await page.goto(url + '#test', { waitUntil: 'load' });
+await page.reload({ waitUntil: 'load' });
 await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
 await page.keyboard.press('Tab');
 check(await ev(() => document.activeElement?.id === 'play'), 'Tab reaches Play in the title dialog');
