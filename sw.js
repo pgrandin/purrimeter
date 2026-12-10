@@ -28,7 +28,9 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys
+        .filter(key => key !== CACHE && (key === 'purrimeter' || key.startsWith('purrimeter-')))
+        .map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
