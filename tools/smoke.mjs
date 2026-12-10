@@ -42,10 +42,22 @@ const shell = [
   './vendor/three.module.min.js', './vendor/RoundedBoxGeometry.js',
 ];
 const offlineContext = await browser.createBrowserContext();
+const seed = await offlineContext.newPage();
+await seed.goto(new URL('manifest.webmanifest', url).href, { waitUntil: 'load' });
+await seed.evaluate(async () => {
+  await caches.open('purrimeter-old');
+  await caches.open('another-project');
+});
+await seed.close();
+
 const online = await offlineContext.newPage();
 await online.setViewport({ width: 1180, height: 820, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await online.goto(url, { waitUntil: 'load' });
 await online.waitForFunction(() => !!navigator.serviceWorker?.controller, { timeout: 30000 });
+const remainingCaches = await online.evaluate(() => caches.keys());
+check(remainingCaches.includes('another-project'), 'activation keeps other projects’ caches on the same origin');
+check(!remainingCaches.includes('purrimeter-old'), 'activation removes old Purrimeter caches');
+
 const cached = await online.evaluate(async () => {
   const urls = [];
   for (const name of await caches.keys()) {
