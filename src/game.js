@@ -40,6 +40,15 @@ const TREATS = 20;
 export const hooks = { pop() {}, card() {}, lost() {} };
 const SAVE_KEY = 'purr.save';
 const freshStats = () => ({ defeated: 0, built: 0, bites: 0, waves: 0, helps: 0 });
+const validCount = (n, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+let saveWarned = false;
+
+function warnSave() {
+  if (saveWarned) return;
+  saveWarned = true;
+  hooks.card({ icon: '💾', name: 'Progress is not saved', tip: 'Ask a grown-up for help.' });
+}
+
 export const G = {
   gold: 150, treats: TREATS, wave: 0, phase: 'title', speed: 1, paused: false, t: 0, idle: 0,
   queue: [], spawnT: 0, nextT: 0, nextMax: 1, critters: [], towers: [], shots: [], fading: [],
@@ -78,21 +87,42 @@ export function checkpoint() {
     gold: Math.max(0, Math.floor(G.gold)),
     treats: midwave ? G.waveTreats : G.treats,
     nextT: G.nextT,
+    nextMax: G.nextMax,
     debt: Math.max(0, Math.floor(midwave ? G.replayDebt + G.waveEarned : G.replayDebt)),
     towers: G.towers.filter(Boolean).map(t => ({ i: t.i, kind: t.kind, lvl: t.lvl, spent: t.spent })),
     stats: { ...G.stats },
     seen: [...G.seen],
   };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { warnSave(); }
 }
 
 function readCheckpoint() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (!d || d.v !== 1 || (d.phase !== 'build' && d.phase !== 'wave')) return null;
-    if (!Number.isInteger(d.wave) || d.wave < (d.phase === 'wave' ? 1 : 0)) return null;
-    if (!Number.isFinite(d.gold) || d.gold < 0 || !Number.isFinite(d.treats) || d.treats < 0 || d.treats > TREATS) return null;
-    if (!Array.isArray(d.towers)) return null;
+    if (!validCount(d.wave, 999) || d.wave < (d.phase === 'wave' ? 1 : 0)) return null;
+    if (!validCount(d.gold) || !validCount(d.treats, TREATS)) return null;
+    if (d.debt !== undefined && !validCount(d.debt)) return null;
+    if (d.nextT !== undefined && (!Number.isFinite(d.nextT) || d.nextT < 0)) return null;
+    if (d.nextMax !== undefined && (!Number.isFinite(d.nextMax) || d.nextMax <= 0)) return null;
+    if (d.nextT !== undefined && d.nextMax !== undefined && d.nextT > d.nextMax) return null;
+    const pads = W?.pads.length ?? 0;
+    if (!Array.isArray(d.towers) || d.towers.length > pads) return null;
+    const used = new Set();
+    for (const t of d.towers) {
+      if (!t || typeof t !== 'object' || !Object.prototype.hasOwnProperty.call(CATS, t.kind)) return null;
+      if (!Number.isInteger(t.i) || t.i < 0 || t.i >= pads || used.has(t.i)) return null;
+      if (!Number.isInteger(t.lvl) || t.lvl < 1 || t.lvl > 3 || !validCount(t.spent)) return null;
+      used.add(t.i);
+    }
+    if (d.stats !== undefined) {
+      if (!d.stats || typeof d.stats !== 'object' || Array.isArray(d.stats)) return null;
+      for (const k of Object.keys(freshStats())) if (d.stats[k] !== undefined && !validCount(d.stats[k])) return null;
+    }
+    if (d.seen !== undefined) {
+      if (!Array.isArray(d.seen) || d.seen.length > Object.keys(CRITTERS).length) return null;
+      if (d.seen.some(k => typeof k !== 'string' || !Object.prototype.hasOwnProperty.call(CRITTERS, k))) return null;
+    }
     return d;
   } catch { return null; }
 }
@@ -115,7 +145,7 @@ function clearBoard() {
 }
 
 export function newGame() {
-  try { localStorage.removeItem(SAVE_KEY); } catch {}
+  try { localStorage.removeItem(SAVE_KEY); } catch { warnSave(); }
   clearBoard();
   Object.assign(G, {
     gold: 150, treats: TREATS, wave: 0, phase: 'title', speed: 1, paused: false, t: 0, idle: 0,
@@ -141,7 +171,7 @@ export function continueGame() {
   G.queue = [];
   G.stats = { ...freshStats(), ...(d.stats || {}) };
   G.seen = new Set(Array.isArray(d.seen) ? d.seen : []);
-  G.replayDebt = Number.isFinite(d.debt) ? Math.max(0, Math.floor(d.debt)) : 0;
+  G.replayDebt = d.debt ?? 0;
   G.waveEarned = 0;
   G.waveTreats = G.treats;
   for (const s of d.towers) {
@@ -155,7 +185,8 @@ export function continueGame() {
     G.queue = waveList(G.wave);
     G.spawnT = 0.6;
   } else {
-    G.nextT = G.nextMax = Number.isFinite(d.nextT) ? Math.max(0, d.nextT) : 10;
+    G.nextT = d.nextT ?? 10;
+    G.nextMax = d.nextMax ?? (G.nextT || 10);
   }
   return true;
 }
@@ -237,10 +268,11 @@ function defeat(c) {
   const reward = c.def.gold;
   G.waveEarned += reward;
   const paid = Math.min(G.replayDebt, reward);
+  const net = reward - paid;
   G.replayDebt -= paid;
-  G.gold += reward - paid;
+  G.gold += net;
   G.stats.defeated++;
-  hooks.pop(`+${c.def.gold}🐟`, c.x, c.y + c.m.h, c.z, 'gold');
+  if (net > 0) hooks.pop(`+${net}🐟`, c.x, c.y + c.m.h, c.z, 'gold');
   const boss = c.def.boss;
   fx.burst(c.x, c.y + 0.4, c.z, ['#ffd166', '#ff8fb1', '#ffffff', '#9be7ff'], boss ? 70 : 10, boss ? { speed: 5, up: 7, size: 0.15, life: 1.5 } : {});
   sfx(boss ? 'win' : 'sparkle', 0.06);
