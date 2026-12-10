@@ -36,10 +36,11 @@ Plain ES modules and [three.js](https://threejs.org) r170 (MIT, in `vendor/`). T
 | `src/audio.js` | Synthesized sound and music |
 | `src/fx.js` | Particles and rings |
 | `tools/smoke.mjs` | CI test: plays the game in headless Chrome and saves screenshots |
+| `tools/webkit-smoke.mjs` | CI test: plays a touch-only first wave in headless WebKit |
 
 URL flags: `#nofx` turns off the tilt-shift blur, `#test` exposes `window.__p` and does not start the loop (used by the smoke test).
 
-CI runs the smoke test on every pull request and uploads screenshots as the `shots` artifact. Pushes to `main` deploy to GitHub Pages.
+CI runs the smoke tests on every pull request and uploads screenshots as the `shots` artifact. Pushes to `main` deploy to GitHub Pages.
 
 ## License
 

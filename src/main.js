@@ -201,9 +201,9 @@ function draw(dt) {
   } else renderer.render(scene, camera);
 }
 
-let last = performance.now(), acc = 0, frames = 0;
+let last = performance.now(), acc = 0, frames = 0, raf = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!G.paused) {
@@ -226,7 +226,8 @@ window.__p = {
     const p = world.pads[i], v = new THREE.Vector3(p.x, 0.5, p.z).project(camera), r = canvas.getBoundingClientRect();
     return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
   },
-  run() { last = performance.now(); requestAnimationFrame(frame); },
+  run() { last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); },
+  stop() { cancelAnimationFrame(raf); },
   frames: () => frames,
 };
-if (!TEST) requestAnimationFrame(frame);
+if (!TEST) raf = requestAnimationFrame(frame);
