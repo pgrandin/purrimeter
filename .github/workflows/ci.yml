@@ -11,7 +11,7 @@ permissions:
 jobs:
   smoke:
     # GitHub-hosted on purpose: this repo is public, so no self-hosted runners.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
