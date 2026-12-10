@@ -26,12 +26,15 @@ jobs:
           node-version: 24
       - name: Emoji font, so screenshots look like the iPad
         run: sudo apt-get install -y -qq fonts-noto-color-emoji >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji)
-      - run: npm install --no-save --no-package-lock puppeteer@25.18.1
-      - name: Play the game in headless Chrome
+      - run: npm install --no-save --no-package-lock puppeteer@25.18.1 playwright-webkit@1.58.2
+      - name: WebKit system libraries, so the touch smoke test can run
+        run: npx playwright install-deps webkit
+      - name: Play the game in headless Chrome and WebKit
         run: |
           python3 -m http.server 8000 >/dev/null 2>&1 &
           sleep 1
           node tools/smoke.mjs http://localhost:8000/
+          node tools/webkit-smoke.mjs http://localhost:8000/
       - uses: actions/upload-artifact@v7
         if: always()
         with:
