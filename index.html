@@ -33,6 +33,7 @@
     box-shadow: var(--shadow); cursor: pointer; touch-action: manipulation; padding: 0;
   }
   button:active { translate: 0 2px; scale: .97; }
+  button:focus-visible { outline: 4px solid #7c5bc7; outline-offset: 4px; }
   [hidden] { display: none !important; }
 
   .hud { position: fixed; display: flex; gap: 10px; z-index: 5; }
@@ -65,6 +66,18 @@
     position: fixed; left: 0; top: 0; z-index: 6; display: flex; gap: 6px; padding: 8px;
     background: rgba(255, 250, 243, .97); border-radius: 30px; box-shadow: var(--shadow);
   }
+  #pads { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+  #pads button {
+    position: absolute; left: 0; top: 0; width: 80px; height: 80px; padding: 0;
+    border: 3px solid transparent; border-radius: 50%; background: transparent; box-shadow: none;
+    pointer-events: none;
+  }
+  #pads button.selected { border-color: rgba(255, 255, 255, .9); box-shadow: 0 0 0 4px rgba(124, 91, 199, .65); }
+  #pads button:focus-visible {
+    outline: none; border-color: #fff; background: rgba(255, 255, 255, .14);
+    box-shadow: 0 0 0 5px #7c5bc7, 0 0 26px 10px rgba(124, 91, 199, .55);
+  }
+  #pads button:active { translate: none; scale: none; }
   #menu button {
     display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 8px 4px;
     border-radius: 22px; min-width: 76px; box-shadow: none; background: transparent;
@@ -171,6 +184,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="pads" role="group" aria-label="Cushions"></div>
 <div id="stats" class="hud">
   <div class="chip" aria-label="Fish coins">🐟 <b id="gold">0</b></div>
   <div class="chip" aria-label="Treats left">🍪 <b id="treats">0</b></div>
@@ -185,15 +199,15 @@
 <button id="grandma" aria-label="Grandma Cat helps">🐱</button>
 <button id="go" aria-label="Start the next wave" hidden>▶</button>
 <button id="home" class="round" aria-label="Show the whole room">🎯</button>
-<div id="menu" hidden></div>
+<div id="menu" role="group" aria-label="Cushion actions" hidden></div>
 <div id="finger" hidden aria-hidden="true"><span>👆</span></div>
 <div id="pops"></div>
 <div id="card" class="hide"></div>
-<div id="overlay">
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-text">
   <div class="panel">
     <div class="logo">🐱🍪</div>
-    <h1>Purrimeter</h1>
-    <p>Help the cats keep the critters away from the treat jar!</p>
+    <h1 id="dialog-title">Purrimeter</h1>
+    <p id="dialog-text">Help the cats keep the critters away from the treat jar!</p>
     <button id="play" class="big" aria-label="Play">▶</button>
   </div>
 </div>
