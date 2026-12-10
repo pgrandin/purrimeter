@@ -89,6 +89,9 @@ check(await ev(() => __p.G.paused && !document.getElementById('overlay').hidden)
 await page.locator('#play').tap();
 check(await ev(() => !__p.G.paused && document.getElementById('overlay').hidden), 'the visible Play control resumes the wave');
 
+// Return to the deterministic clock before finishing the wave.
+await ev(() => __p.stop());
+
 // 5. Ordinary play finishes wave one and returns to the build phase.
 for (let i = 0; i < 90 && await ev(() => __p.G.phase) === 'wave'; i++) await step(1);
 await step(0);
@@ -99,9 +102,9 @@ check(s1.gold > 100, `ordinary earnings raised the fish total (${s1.gold})`);
 check(await ev(() => !document.getElementById('go').hidden), 'the next-wave control is visible again');
 await shot('webkit-06-build');
 
+check(errors.length === 0, `no page errors${errors.length ? ':\n  ' + errors.join('\n  ') : ''}`);
 const final = await state();
 writeFileSync('shots/webkit-state.json', JSON.stringify({ final, errors, fails }, null, 2));
-check(errors.length === 0, `no page errors${errors.length ? ':\n  ' + errors.join('\n  ') : ''}`);
 await browser.close();
 if (fails.length) { console.error(`\n${fails.length} check(s) failed`); process.exit(1); }
 console.log('\nall WebKit checks passed');
