@@ -104,7 +104,11 @@ check(await fingerAt() === null, 'the finger goes away once a cat is placed');
 
 // 3. A second placement does not restart the countdown, and the first wave starts automatically.
 await step(5);
-await grandma(1);
+const secondPad = await ev(() => __p.pad(5));
+await page.touchscreen.tap(secondPad.x, secondPad.y);
+await page.waitForFunction(() => !document.getElementById('menu').hidden);
+await page.tap('#menu button');
+check(await ev(() => __p.G.towers.filter(Boolean).length === 2 && __p.G.towers[5]?.kind === 'yarn'), 'a second cushion really has a second cat');
 check(await ev(() => __p.G.nextT > 14 && __p.G.nextT < 16), 'another placement does not restart the countdown');
 await step(14);
 check(await ev(() => __p.G.phase === 'build' && __p.G.wave === 0), 'wave 1 waits for the full countdown');

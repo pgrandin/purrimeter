@@ -300,10 +300,7 @@ function updTower(t, dt) {
 export function build(i, kind) {
   const d = CATS[kind];
   if (G.towers[i] || G.gold < d.cost || G.phase === 'title') return false;
-  if (G.waitingForCat) {
-    G.waitingForCat = false;
-    G.nextT = G.nextMax = 20;
-  }
+  G.waitingForCat = false;
   G.gold -= d.cost;
   G.idle = 0;
   G.stats.built++;
@@ -370,7 +367,6 @@ export function startWave() {
 function endWave() {
   G.phase = 'build';
   G.nextT = G.nextMax = 10;
-  G.waitingForCat = false;
   const b = 10 + 4 * G.wave;
   G.gold += b;
   G.stats.waves++;
@@ -397,7 +393,6 @@ export function retry() {
   G.queue = [];
   G.phase = 'build';
   G.nextT = G.nextMax = 8;
-  G.waitingForCat = false;
 }
 
 // Grandma Cat: a greedy helper that spends the fish where they cover the most path.
