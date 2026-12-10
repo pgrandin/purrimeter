@@ -9,8 +9,7 @@ const errors = [], fails = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
 
 const browser = await webkit.launch();
-const context = await browser.newContext({ ...devices['iPad Pro 11 landscape'] });
-const page = await context.newPage();
+const page = await browser.newPage({ ...devices['iPad Pro 11 landscape'] });
 page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
 page.on('console', m => { console.log(`[page:${m.type()}] ${m.text()}`); if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
 page.on('requestfailed', r => errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`));
@@ -74,31 +73,19 @@ await shot('webkit-04-wave');
 await ev(() => __p.run());
 await page.waitForFunction(() => __p.G.t > 6.5, null, { timeout: 10000 });
 
-// 4. Background the game tab: the visibility handler pauses the wave and shows Play.
-let nativeBackground = false;
-const other = await context.newPage();
-await other.goto('about:blank');
-try {
-  await other.bringToFront();
-  await page.waitForFunction(() => document.hidden, null, { timeout: 3000 });
-  nativeBackground = true;
-} catch {}
-check(nativeBackground, 'WebKit reports the game tab as backgrounded');
-if (!nativeBackground) await setHidden(true);
+// 4. Background the game tab. Headless WebKit has no background tab state, so send
+// the same visibility signal Safari sends while leaving animation frames active.
+await setHidden(true);
 await page.waitForFunction(() => __p.G.paused, null, { timeout: 3000 });
-check(await ev(() => !document.getElementById('overlay').hidden && document.getElementById('dialog-title').textContent === 'Cat nap'),
+check(await ev(() => !document.getElementById('overlay').hidden && document.querySelector('#overlay h1').textContent === 'Cat nap'),
   'backgrounding shows the visible Play control');
 const frozen = await waveSnapshot();
 await new Promise(r => setTimeout(r, 1200));
 check(JSON.stringify(await waveSnapshot()) === JSON.stringify(frozen), 'wave progress stays paused while backgrounded');
 await shot('webkit-05-background-paused');
 
-if (nativeBackground) {
-  await page.bringToFront();
-  await page.waitForFunction(() => !document.hidden, null, { timeout: 3000 });
-} else await setHidden(false);
+await setHidden(false);
 check(await ev(() => __p.G.paused && !document.getElementById('overlay').hidden), 'returning to the game leaves it paused');
-await other.close();
 await page.locator('#play').tap();
 check(await ev(() => !__p.G.paused && document.getElementById('overlay').hidden), 'the visible Play control resumes the wave');
 
