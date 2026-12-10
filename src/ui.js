@@ -8,15 +8,27 @@ const { G, CATS } = game;
 const $ = id => document.getElementById(id);
 const v = new THREE.Vector3();
 const pops = [], shown = {};
-let W, cam, menuPad = -1, sellArm = false, cardT = 0;
+const padButtons = [];
+let W, cam, menuPad = -1, sellArm = false, cardT = 0, menuFocus = false, overlayReturn = null;
 
 export function init(world, camera) {
   W = world;
   cam = camera;
+  for (let i = 0; i < W.pads.length; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.pad = i;
+    b.setAttribute('aria-controls', 'menu');
+    b.tabIndex = -1;
+    b.onclick = () => openMenu(i, true);
+    $('pads').append(b);
+    padButtons.push(b);
+  }
   $('play').onclick = play;
   $('help').onclick = () => {
     audio.unlock();
     if (G.phase === 'lost') return;
+    rememberFocus();
     if (G.phase !== 'title') { G.paused = true; $('pause').textContent = '▶'; closeMenu(); }
     howto();
   };
@@ -35,6 +47,7 @@ export function init(world, camera) {
   game.hooks.card = card;
   game.hooks.lost = () => { closeMenu(); overlay('lost'); };
   document.addEventListener('keydown', key);
+  syncModal();
 }
 
 function wake() {
@@ -43,12 +56,14 @@ function wake() {
 
 function play() {
   audio.unlock();
-  if (G.phase === 'title' && !seenHowto()) { howto(); return; }
-  if (G.phase === 'title') game.begin();
+  const fromTitle = G.phase === 'title', fromLost = G.phase === 'lost';
+  if (fromTitle && !seenHowto()) { howto(); return; }
+  if (fromTitle) game.begin();
   else if (G.phase === 'lost') game.retry();
   G.paused = false;
   $('pause').textContent = '⏸';
-  $('overlay').hidden = true;
+  hideOverlay(!(fromTitle || fromLost));
+  if (fromTitle || fromLost) focusPad(0);
   wake();
 }
 
@@ -59,10 +74,11 @@ const PANELS = {
 };
 function overlay(kind) {
   const [logo, h, p] = PANELS[kind];
-  $('overlay').innerHTML = `<div class="panel"><div class="logo">${logo}</div><h1>${h}</h1><p>${p}</p>` +
+  rememberFocus();
+  $('overlay').innerHTML = `<div class="panel"><div class="logo">${logo}</div><h1 id="dialog-title">${h}</h1><p id="dialog-text">${p}</p>` +
     `<button id="play" class="big" aria-label="${kind === 'lost' ? 'Try again' : 'Play'}">${kind === 'lost' ? '↻' : '▶'}</button></div>`;
   $('play').onclick = play;
-  $('overlay').hidden = false;
+  showOverlay();
 }
 
 // First play: four picture cards that match what the kid will see in the game.
@@ -72,30 +88,94 @@ const seenHowto = () => {
 };
 function howto() {
   const cats = Object.keys(CATS).map(k => `<span class="mini" style="--c:${CAT_LOOK[k].fur}">${CATS[k].icon}</span>`).join('');
+  rememberFocus();
   const steps = [
     ['<span class="cushion">🐾</span><span class="tap">👆</span>', 'Tap a glowing cushion'],
     [cats, 'Pick a cat. Cats cost 🐟 fish.'],
     ['<span class="mini go">▶</span>', 'Tap ▶ to call the critters'],
     ['🐭🐰<span class="arrow">➜</span>🍪', 'Keep them away from the treat jar!'],
   ].map(([pic, text], i) => `<div class="step"><span class="n">${i + 1}</span><div class="pic">${pic}</div><p>${text}</p></div>`).join('');
-  $('overlay').innerHTML = `<div class="panel howto"><h1>How to play</h1><div class="steps">${steps}</div>` +
-    `<p class="tip"><span class="mini gm">🐱</span>Stuck? Tap Grandma Cat and she helps.</p>` +
+  $('overlay').innerHTML = `<div class="panel howto"><h1 id="dialog-title">How to play</h1><div class="steps">${steps}</div>` +
+    `<p class="tip" id="dialog-text"><span class="mini gm">🐱</span>Stuck? Tap Grandma Cat and she helps.</p>` +
     `<button id="play" class="big" aria-label="Let's go">▶</button></div>`;
   $('play').onclick = () => {
     howtoDone = true;
     try { localStorage.setItem('purr.howto', '1'); } catch {}
     play();
   };
-  $('overlay').hidden = false;
+  showOverlay();
 }
 
 export function setPaused(p) {
   if (G.phase === 'title' || G.phase === 'lost') return;
   if (!p) { play(); return; }
+  rememberFocus();
   G.paused = true;
   $('pause').textContent = '▶';
   closeMenu();
   overlay('pause');
+}
+
+function rememberFocus() {
+  if (overlayReturn || !$('overlay').hidden) return;
+  const a = document.activeElement;
+  if (a?.closest('#menu') && menuPad >= 0) overlayReturn = padButtons[menuPad];
+  else if (a && a !== document.body && !$('overlay').contains(a)) overlayReturn = a;
+}
+
+function showOverlay() {
+  $('overlay').hidden = false;
+  syncModal();
+  $('play')?.focus({ preventScroll: true });
+}
+
+function hideOverlay(restore) {
+  $('overlay').hidden = true;
+  syncModal();
+  const to = overlayReturn;
+  overlayReturn = null;
+  if (restore && to?.isConnected) to.focus({ preventScroll: true });
+}
+
+function syncModal() {
+  const open = !$('overlay').hidden;
+  for (const id of ['pads', 'stats', 'tools', 'grandma', 'go', 'home', 'menu']) $(id).inert = open;
+}
+
+function trapDialog(e) {
+  const items = [...$('overlay').querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.hidden && el.getClientRects().length);
+  if (!items.length) { e.preventDefault(); return; }
+  const first = items[0], last = items.at(-1), a = document.activeElement;
+  if (e.shiftKey && (a === first || !$('overlay').contains(a))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (a === last || !$('overlay').contains(a))) { e.preventDefault(); first.focus(); }
+}
+
+function focusPad(i) {
+  const b = padButtons[i];
+  if (!b || !$('overlay').hidden) return;
+  syncPads();
+  b.focus({ preventScroll: true });
+}
+
+function syncPads() {
+  const active = G.phase !== 'title' && G.phase !== 'lost';
+  padButtons.forEach((b, i) => {
+    const t = G.towers[i];
+    const label = `Cushion ${i + 1}: ${t ? `${t.def.name}, level ${t.lvl}` : 'empty'}`;
+    if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
+    b.tabIndex = active ? 0 : -1;
+    b.setAttribute('aria-expanded', String(menuPad === i));
+    b.classList.toggle('selected', menuPad === i);
+  });
+}
+
+function placePads() {
+  padButtons.forEach((b, i) => {
+    const p = W.pads[i], [x, y, visible] = screen(p.x, 0.45, p.z);
+    b.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    b.style.visibility = visible ? 'visible' : 'hidden';
+  });
 }
 
 function nope(el) {
@@ -107,23 +187,29 @@ function nope(el) {
 
 export const menuOpen = () => menuPad >= 0;
 
-export function openMenu(i) {
+export function openMenu(i, focus = false) {
   if (G.phase === 'title' || G.paused) return;
   audio.sfx('pop');
   menuPad = i;
+  menuFocus = focus;
   sellArm = false;
   G.idle = 0;
   renderMenu();
 }
 
-export function closeMenu() {
+export function closeMenu(returnFocus = false) {
+  const i = menuPad, hadFocus = i >= 0 && $('menu').contains(document.activeElement);
   menuPad = -1;
+  menuFocus = false;
   $('menu').hidden = true;
   W.hideRange();
+  syncPads();
+  if (i >= 0 && (returnFocus || hadFocus)) focusPad(i);
 }
 
 function renderMenu() {
   const i = menuPad, t = G.towers[i], m = $('menu');
+  const refocus = menuFocus || m.contains(document.activeElement);
   m.innerHTML = '';
   const add = (icon, color, cost, label, fn) => {
     const b = document.createElement('button');
@@ -159,6 +245,9 @@ function renderMenu() {
   }
   m.hidden = false;
   placeMenu();
+  syncPads();
+  if (refocus) m.querySelector('button')?.focus({ preventScroll: true });
+  menuFocus = false;
 }
 
 function screen(x, y, z) {
@@ -197,10 +286,13 @@ function set(id, val) {
 }
 
 function key(e) {
+  if (!$('overlay').hidden) { if (e.key === 'Tab') trapDialog(e); return; }
+  const native = e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea, [role="button"]');
+  if (native && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.key === ' ') { e.preventDefault(); game.startWave(); }
   else if (e.key === 'm') $('mute').click();
   else if (e.key === 'p') $('pause').click();
-  else if (e.key === 'Escape') closeMenu();
+  else if (e.key === 'Escape' && menuPad >= 0) { e.preventDefault(); closeMenu(true); }
   else if (menuPad >= 0 && '1234'.includes(e.key)) $('menu').querySelectorAll('button')[+e.key - 1]?.click();
 }
 
@@ -221,6 +313,8 @@ export function update(dt) {
   set('gold', Math.floor(G.gold));
   set('treats', G.treats);
   set('wave', G.wave);
+  syncPads();
+  placePads();
   const go = $('go');
   go.hidden = G.phase !== 'build' || G.paused;
   go.style.setProperty('--p', Math.max(0, Math.min(1, 1 - G.nextT / G.nextMax)).toFixed(3));

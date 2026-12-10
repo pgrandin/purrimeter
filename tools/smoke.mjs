@@ -136,6 +136,55 @@ const frames = await ev(() => __p.frames());
 check(frames >= 2, `the real-time loop draws frames (${frames} in 4 s)`);
 await page.screenshot({ path: 'shots/08-live.png' });
 
+// 7. Keyboard-only play: focus a cushion, build and upgrade, and keep dialog Space/Enter off the wave shortcut.
+await page.goto(url + '#test', { waitUntil: 'load' });
+await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
+await page.keyboard.press('Tab');
+check(await ev(() => document.activeElement?.id === 'play'), 'Tab reaches Play in the title dialog');
+await page.keyboard.press('Enter');
+check(await ev(() => __p.G.phase === 'build' && document.activeElement?.dataset.pad === '0'),
+  'Enter starts the game and focuses the first cushion');
+for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+check(await ev(() => document.activeElement?.dataset.pad === '4'), 'Tab focuses the middle cushion');
+await shot('09-keyboard-cushion');
+await page.keyboard.press('Enter');
+check(await ev(() => !document.getElementById('menu').hidden && document.activeElement === document.querySelector('#menu button')),
+  'Enter opens the cushion menu on the first cat');
+await page.keyboard.press('Enter');
+check(await ev(() => __p.G.towers[4]?.kind === 'yarn'), 'Enter places a Yarn Tabby');
+check(await ev(() => document.activeElement?.dataset.pad === '4'), 'building returns focus to its cushion');
+await page.keyboard.press('Enter');
+check(await ev(() => document.activeElement === document.querySelector('#menu button')), 'Enter reopens the menu on the upgrade');
+await page.keyboard.press('Enter');
+check(await ev(() => __p.G.towers[4]?.lvl === 2), 'Enter upgrades the cat');
+await page.keyboard.press('Escape');
+check(await ev(() => document.getElementById('menu').hidden && document.activeElement?.dataset.pad === '4'),
+  'Escape closes the menu and returns focus to its cushion');
+
+const waveBeforeDialog = await ev(() => __p.G.wave);
+await page.keyboard.press('p');
+check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'the pause dialog takes focus');
+await page.keyboard.press('Tab');
+check(await ev(() => document.activeElement?.id === 'play'), 'Tab stays inside the pause dialog');
+await shot('10-keyboard-pause');
+await page.keyboard.press('Space');
+check(await ev(() => !__p.G.paused && __p.G.wave === waveBeforeDialog), 'Space in pause resumes without starting a wave');
+check(await ev(() => document.activeElement?.dataset.pad === '4'), 'closing pause restores cushion focus');
+
+for (let i = 0; i < 30 && await ev(() => document.activeElement?.id !== 'help'); i++) await page.keyboard.press('Tab');
+check(await ev(() => document.activeElement?.id === 'help'), 'Tab reaches How to play');
+await page.keyboard.press('Enter');
+check(await ev(() => __p.G.paused && document.activeElement?.id === 'play' && !!document.querySelector('#overlay .howto')),
+  'the help dialog takes focus');
+await page.keyboard.press('Space');
+check(await ev(() => !__p.G.paused && __p.G.wave === waveBeforeDialog), 'Space in help resumes without starting a wave');
+check(await ev(() => document.activeElement?.id === 'help'), 'closing help restores the help button focus');
+
+await page.keyboard.press('p');
+check(await ev(() => __p.G.paused && document.activeElement?.id === 'play'), 'P reopens the pause dialog');
+await page.keyboard.press('Enter');
+check(await ev(() => !__p.G.paused && __p.G.wave === waveBeforeDialog), 'Enter in pause resumes without starting a wave');
+
 const final = await state();
 writeFileSync('shots/state.json', JSON.stringify({ final, errors, fails }, null, 2));
 check(errors.length === 0, `no page errors${errors.length ? ':\n  ' + errors.join('\n  ') : ''}`);
