@@ -35,6 +35,7 @@ export function init(world, camera) {
   game.hooks.card = card;
   game.hooks.lost = () => { closeMenu(); overlay('lost'); };
   document.addEventListener('keydown', key);
+  title();
 }
 
 function wake() {
@@ -44,8 +45,17 @@ function wake() {
 function play() {
   audio.unlock();
   if (G.phase === 'title' && !seenHowto()) { howto(); return; }
-  if (G.phase === 'title') game.begin();
+  if (G.phase === 'title') { game.newGame(); game.begin(); }
   else if (G.phase === 'lost') game.retry();
+  G.paused = false;
+  $('pause').textContent = '⏸';
+  $('overlay').hidden = true;
+  wake();
+}
+
+function resume() {
+  audio.unlock();
+  if (!game.continueGame()) { title(); return; }
   G.paused = false;
   $('pause').textContent = '⏸';
   $('overlay').hidden = true;
@@ -58,10 +68,25 @@ const PANELS = {
   pause: ['😴', 'Cat nap', 'Tap to keep playing.'],
 };
 function overlay(kind) {
+  if (kind === 'title') { title(); return; }
   const [logo, h, p] = PANELS[kind];
   $('overlay').innerHTML = `<div class="panel"><div class="logo">${logo}</div><h1>${h}</h1><p>${p}</p>` +
     `<button id="play" class="big" aria-label="${kind === 'lost' ? 'Try again' : 'Play'}">${kind === 'lost' ? '↻' : '▶'}</button></div>`;
   $('play').onclick = play;
+  $('overlay').hidden = false;
+}
+
+function title() {
+  const [logo, h, p] = PANELS.title;
+  const again = game.hasCheckpoint();
+  $('overlay').innerHTML = `<div class="panel"><div class="logo">${logo}</div><h1>${h}</h1><p>${p}</p>` +
+    (again
+      ? '<div class="choices"><button id="continue" class="choice" aria-label="Continue">▶ Continue</button>' +
+        '<button id="play" class="choice secondary" aria-label="New game">✦ New game</button></div>'
+      : '<button id="play" class="big" aria-label="Play">▶</button>') +
+    '</div>';
+  $('play').onclick = play;
+  if (again) $('continue').onclick = resume;
   $('overlay').hidden = false;
 }
 
