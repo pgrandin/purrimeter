@@ -29,9 +29,12 @@ jobs:
       - run: npm install --no-save --no-package-lock puppeteer@25.18.1
       - name: Play the game in headless Chrome
         run: |
-          python3 -m http.server 8000 >/dev/null 2>&1 &
+          rm -rf /tmp/purrimeter-site
+          mkdir -p /tmp/purrimeter-site/purrimeter
+          cp -a index.html manifest.webmanifest sw.js icon-180.png icon-512.png src vendor /tmp/purrimeter-site/purrimeter/
+          python3 -m http.server 8000 --directory /tmp/purrimeter-site >/dev/null 2>&1 &
           sleep 1
-          node tools/smoke.mjs http://localhost:8000/
+          node tools/smoke.mjs http://localhost:8000/purrimeter/
       - uses: actions/upload-artifact@v7
         if: always()
         with:

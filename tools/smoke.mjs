@@ -35,6 +35,50 @@ const shot = async name => {
 };
 const grandma = async n => { for (let i = 0; i < n; i++) await page.tap('#grandma'); };
 
+// 0. One online visit, then a fresh tab with the network off must reach the title and build a cat.
+const shell = [
+  './', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png',
+  './src/main.js', './src/world.js', './src/models.js', './src/game.js', './src/ui.js', './src/audio.js', './src/fx.js',
+  './vendor/three.module.min.js', './vendor/RoundedBoxGeometry.js',
+];
+const offlineContext = await browser.createBrowserContext();
+const online = await offlineContext.newPage();
+await online.setViewport({ width: 1180, height: 820, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await online.goto(url, { waitUntil: 'load' });
+await online.waitForFunction(() => !!navigator.serviceWorker?.controller, { timeout: 30000 });
+const cached = await online.evaluate(async () => {
+  const urls = [];
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name);
+    urls.push(...(await cache.keys()).map(request => request.url));
+  }
+  return urls;
+});
+const missing = shell.filter(path => !cached.includes(new URL(path, url).href));
+check(missing.length === 0, `the install caches the game page, code, manifest and icons${missing.length ? ` (missing ${missing.join(', ')})` : ''}`);
+await online.close();
+
+const offline = await offlineContext.newPage();
+await offline.setViewport({ width: 1180, height: 820, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await offline.setOffline(true);
+await offline.goto(url + '#test', { waitUntil: 'load' });
+await offline.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
+check(await offline.evaluate(() => !document.getElementById('overlay').hidden && document.querySelector('#overlay h1')?.textContent === 'Purrimeter'), 'a fresh tab reaches the title screen offline');
+await offline.evaluate(() => { __p.resize(); __p.draw(); });
+await offline.screenshot({ path: 'shots/00-offline-title.png' });
+await offline.tap('#play');
+await offline.waitForFunction(() => !!document.querySelector('#overlay .howto'));
+await offline.tap('#play');
+check(await offline.evaluate(() => __p.G.phase === 'build'), 'Play starts the game offline');
+const offlinePad = await offline.evaluate(() => __p.pad(4));
+await offline.touchscreen.tap(offlinePad.x, offlinePad.y);
+await offline.waitForFunction(() => !document.getElementById('menu').hidden);
+await offline.tap('#menu button');
+check(await offline.evaluate(() => __p.G.towers[4]?.kind === 'yarn'), 'the player can place a cat offline');
+await offline.evaluate(() => { __p.resize(); __p.draw(); });
+await offline.screenshot({ path: 'shots/00-offline-cat.png' });
+await offlineContext.close();
+
 // 1. Title screen, then Play.
 await shot('01-title');
 await page.tap('#play');
