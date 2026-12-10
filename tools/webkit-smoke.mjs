@@ -90,7 +90,7 @@ await page.locator('#play').tap();
 check(await ev(() => !__p.G.paused && document.getElementById('overlay').hidden), 'the visible Play control resumes the wave');
 
 // 5. Ordinary play finishes wave one and returns to the build phase.
-await page.waitForFunction(() => __p.G.phase === 'build' && __p.G.wave === 1, null, { timeout: 120000, polling: 250 });
+for (let i = 0; i < 90 && await ev(() => __p.G.phase) === 'wave'; i++) await step(1);
 await step(0);
 const s1 = await state();
 check(s1.phase === 'build' && s1.wave === 1 && s1.waves === 1, 'wave 1 completes and returns to the build phase');
