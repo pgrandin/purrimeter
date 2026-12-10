@@ -38,10 +38,12 @@ export function waveList(w) {
 
 const TREATS = 20;
 export const hooks = { pop() {}, card() {}, lost() {} };
+const SAVE_KEY = 'purr.save';
+const freshStats = () => ({ defeated: 0, built: 0, bites: 0, waves: 0, helps: 0 });
 export const G = {
   gold: 150, treats: TREATS, wave: 0, phase: 'title', speed: 1, paused: false, t: 0, idle: 0,
   queue: [], spawnT: 0, nextT: 0, nextMax: 1, critters: [], towers: [], shots: [], fading: [],
-  seen: new Set(), stats: { defeated: 0, built: 0, bites: 0, waves: 0, helps: 0 },
+  seen: new Set(), stats: freshStats(), replayDebt: 0, waveEarned: 0, waveTreats: TREATS,
 };
 
 let S, W, cam;
@@ -60,6 +62,102 @@ export function init(scene, world, camera) {
 export function begin() {
   G.phase = 'build';
   G.nextT = G.nextMax = 20;
+}
+
+function towerSpent(kind, lvl) {
+  return CATS[kind].cost + CATS[kind].up.slice(0, lvl - 1).reduce((a, b) => a + b, 0);
+}
+
+export function checkpoint() {
+  if (G.phase !== 'build' && G.phase !== 'wave') return;
+  const midwave = G.phase === 'wave';
+  const data = {
+    v: 1,
+    phase: G.phase,
+    wave: G.wave,
+    gold: Math.max(0, Math.floor(G.gold)),
+    treats: midwave ? G.waveTreats : G.treats,
+    nextT: G.nextT,
+    debt: Math.max(0, Math.floor(midwave ? G.replayDebt + G.waveEarned : G.replayDebt)),
+    towers: G.towers.filter(Boolean).map(t => ({ i: t.i, kind: t.kind, lvl: t.lvl, spent: t.spent })),
+    stats: { ...G.stats },
+    seen: [...G.seen],
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
+}
+
+function readCheckpoint() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!d || d.v !== 1 || (d.phase !== 'build' && d.phase !== 'wave')) return null;
+    if (!Number.isInteger(d.wave) || d.wave < (d.phase === 'wave' ? 1 : 0)) return null;
+    if (!Number.isFinite(d.gold) || d.gold < 0 || !Number.isFinite(d.treats) || d.treats < 0 || d.treats > TREATS) return null;
+    if (!Array.isArray(d.towers)) return null;
+    return d;
+  } catch { return null; }
+}
+
+export const hasCheckpoint = () => !!readCheckpoint();
+
+function clearBoard() {
+  for (const c of G.critters) S.remove(c.m.root);
+  for (const s of G.shots) S.remove(s.m);
+  for (const f of G.fading) S.remove(f.m.root);
+  for (const t of G.towers) if (t) {
+    S.remove(t.cat.group);
+    if (t.beam) S.remove(t.beam, t.dot);
+  }
+  G.critters = [];
+  G.shots = [];
+  G.fading = [];
+  G.towers = W.pads.map(() => null);
+  W.pads.forEach((_, i) => W.setPad(i, null));
+}
+
+export function newGame() {
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
+  clearBoard();
+  Object.assign(G, {
+    gold: 150, treats: TREATS, wave: 0, phase: 'title', speed: 1, paused: false, t: 0, idle: 0,
+    spawnT: 0, nextT: 0, nextMax: 1, replayDebt: 0, waveEarned: 0, waveTreats: TREATS,
+  });
+  G.queue = [];
+  G.seen = new Set();
+  G.stats = freshStats();
+}
+
+export function continueGame() {
+  const d = readCheckpoint();
+  if (!d) return false;
+  clearBoard();
+  G.gold = Math.floor(d.gold);
+  G.treats = Math.floor(d.treats);
+  G.wave = d.wave;
+  G.phase = d.phase;
+  G.speed = 1;
+  G.paused = false;
+  G.t = 0;
+  G.idle = 0;
+  G.queue = [];
+  G.stats = { ...freshStats(), ...(d.stats || {}) };
+  G.seen = new Set(Array.isArray(d.seen) ? d.seen : []);
+  G.replayDebt = Number.isFinite(d.debt) ? Math.max(0, Math.floor(d.debt)) : 0;
+  G.waveEarned = 0;
+  G.waveTreats = G.treats;
+  for (const s of d.towers) {
+    if (!s || !CATS[s.kind] || !Number.isInteger(s.i) || s.i < 0 || s.i >= W.pads.length || G.towers[s.i]) continue;
+    const lvl = Math.max(1, Math.min(3, s.lvl | 0));
+    const spent = Number.isFinite(s.spent) ? s.spent : towerSpent(s.kind, lvl);
+    G.towers[s.i] = makeTower(s.i, s.kind, lvl, spent, 1);
+    W.setPad(s.i, CAT_LOOK[s.kind].pad);
+  }
+  if (G.phase === 'wave') {
+    G.queue = waveList(G.wave);
+    G.spawnT = 0.6;
+  } else {
+    G.nextT = G.nextMax = Number.isFinite(d.nextT) ? Math.max(0, d.nextT) : 10;
+  }
+  return true;
 }
 
 const hpScale = w => 1 + 0.17 * (w - 1) + 0.012 * (w - 1) ** 2;
@@ -136,7 +234,11 @@ function hurt(c, dmg, src) {
 
 function defeat(c) {
   c.alive = false;
-  G.gold += c.def.gold;
+  const reward = c.def.gold;
+  G.waveEarned += reward;
+  const paid = Math.min(G.replayDebt, reward);
+  G.replayDebt -= paid;
+  G.gold += reward - paid;
   G.stats.defeated++;
   hooks.pop(`+${c.def.gold}🐟`, c.x, c.y + c.m.h, c.z, 'gold');
   const boss = c.def.boss;
@@ -296,28 +398,35 @@ function updTower(t, dt) {
   if (t.kind === 'yarn' && L === 2) { const c2 = pickTarget(t, R, false, c); if (c2) shoot(t, c2, L); }
 }
 
-export function build(i, kind) {
-  const d = CATS[kind];
-  if (G.towers[i] || G.gold < d.cost || G.phase === 'title') return false;
-  G.gold -= d.cost;
-  G.idle = 0;
-  G.stats.built++;
-  const p = W.pads[i], cat = makeCat(kind), yaw = 0.55;
+function makeTower(i, kind, lvl, spent, grow) {
+  const d = CATS[kind], p = W.pads[i], cat = makeCat(kind), yaw = 0.55;
   cat.group.position.set(p.x, 0.33, p.z);
   cat.group.rotation.y = yaw;
-  cat.group.scale.setScalar(0.001);
+  cat.setLevel(lvl);
+  cat.group.scale.setScalar(grow < 1 ? 0.001 : cat.base);
   S.add(cat.group);
-  const t = { kind, def: d, lvl: 1, i, pad: p, cat, cd: 0.4, spent: d.cost, yaw, act: 0, grow: 0, zapT: 0, zapC: null };
+  const t = { kind, def: d, lvl, i, pad: p, cat, cd: 0.4, spent, yaw, act: 0, grow, zapT: 0, zapC: null };
   if (kind === 'laser') {
     t.beam = new THREE.Mesh(GEO.cyl, BEAM);
     t.dot = new THREE.Mesh(DOT_G, DOT);
     t.beam.visible = t.dot.visible = false;
     S.add(t.beam, t.dot);
   }
-  G.towers[i] = t;
+  return t;
+}
+
+export function build(i, kind) {
+  const d = CATS[kind];
+  if (G.towers[i] || G.gold < d.cost || G.phase === 'title' || G.phase === 'lost') return false;
+  G.gold -= d.cost;
+  G.idle = 0;
+  G.stats.built++;
+  const p = W.pads[i];
+  G.towers[i] = makeTower(i, kind, 1, d.cost, 0);
   W.setPad(i, CAT_LOOK[kind].pad);
   fx.burst(p.x, 0.6, p.z, ['#ffffff', CAT_LOOK[kind].accent, '#ffd166'], 18, { up: 3 });
   sfx('build');
+  checkpoint();
   return true;
 }
 
@@ -334,6 +443,7 @@ export function upgrade(i) {
   t.grow = 0.55;
   fx.burst(t.pad.x, 1.2, t.pad.z, ['#ffd166', '#ffffff', CAT_LOOK[t.kind].accent], 20, { up: 4 });
   sfx('upgrade');
+  checkpoint();
   return true;
 }
 
@@ -349,6 +459,7 @@ export function sell(i) {
   W.setPad(i, null);
   fx.burst(t.pad.x, 0.6, t.pad.z, ['#ffffff', '#ffd166'], 12);
   sfx('pop');
+  checkpoint();
 }
 
 export function startWave() {
@@ -358,7 +469,10 @@ export function startWave() {
   G.queue = waveList(G.wave);
   G.spawnT = 0.6;
   G.phase = 'wave';
+  G.waveEarned = 0;
+  G.waveTreats = G.treats;
   sfx('wave');
+  checkpoint();
 }
 
 function endWave() {
@@ -370,6 +484,7 @@ function endWave() {
   hooks.pop(`+${b}🐟`, W.jar.position.x, 3.2, W.jar.position.z, 'gold huge');
   sfx('win');
   try { if (G.wave > +(localStorage.getItem('purr.best') || 0)) localStorage.setItem('purr.best', G.wave); } catch {}
+  checkpoint();
 }
 
 function lose() {
@@ -390,6 +505,9 @@ export function retry() {
   G.queue = [];
   G.phase = 'build';
   G.nextT = G.nextMax = 8;
+  G.replayDebt += G.waveEarned;
+  G.waveEarned = 0;
+  checkpoint();
 }
 
 // Grandma Cat: a greedy helper that spends the fish where they cover the most path.
@@ -431,6 +549,7 @@ export function help() {
   if (best < 0) return -1;
   act();
   G.stats.helps++;
+  checkpoint();
   W.grandmaHop();
   sfx('grandma', 0.2);
   const gp = W.grandma.group.position;

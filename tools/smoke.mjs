@@ -72,7 +72,37 @@ check(await ev(() => __p.G.towers[4]?.kind === 'yarn'), 'the first menu button b
 await step(0);
 check(await fingerAt() === null, 'the finger goes away once a cat is placed');
 
-// 3. Grandma Cat spends the rest, then the first wave.
+// 3. Upgrade the cat, then reload: the title offers Continue with the same board and balances.
+await page.touchscreen.tap(pad.x, pad.y);
+await page.tap('#menu button');
+await step(0);
+const beforeSave = await state();
+const saved = await ev(() => JSON.parse(localStorage.getItem('purr.save')));
+check(beforeSave.gold === 55 && await ev(() => __p.G.towers[4]?.lvl === 2), 'the cat is upgraded to level 2');
+check(saved?.phase === 'build' && saved.wave === 0 && saved.gold === 55 && saved.treats === 20 &&
+  saved.towers.some(t => t.i === 4 && t.kind === 'yarn' && t.lvl === 2),
+'the checkpoint includes cushion, cat, level, fish, treats and wave');
+await shot('02c-saved-game');
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
+check(await ev(() => !!document.getElementById('continue')), 'reopening offers Continue');
+await shot('02d-continue');
+await page.tap('#continue');
+const resumed = await ev(() => ({
+  phase: __p.G.phase,
+  wave: __p.G.wave,
+  gold: Math.floor(__p.G.gold),
+  treats: __p.G.treats,
+  kind: __p.G.towers[4]?.kind,
+  lvl: __p.G.towers[4]?.lvl,
+  built: __p.G.stats.built,
+  overlay: !document.getElementById('overlay').hidden,
+}));
+check(resumed.phase === 'build' && resumed.wave === beforeSave.wave && resumed.gold === beforeSave.gold &&
+  resumed.treats === beforeSave.treats && resumed.kind === 'yarn' && resumed.lvl === 2 && resumed.built === 1 && !resumed.overlay,
+`Continue restores the board and balances (${JSON.stringify(resumed)})`);
+
+// 4. Grandma Cat spends the rest, then the first wave.
 await grandma(3);
 await step(0.1);
 await page.tap('#go');

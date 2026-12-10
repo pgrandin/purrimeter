@@ -12,6 +12,7 @@ A cozy tower defense for kids. Cats sit on cushions around the living room and k
 - If the critters eat all the treats, they have a snack party and you replay the same wave with all your cats.
 - Drag to move around, pinch to zoom, 🎯 to see the whole room.
 - The first time you play, a picture guide shows how to start. Tap **?** to see it again.
+- Your cats, fish and wave are saved on this device. When you come back, tap **Continue**.
 
 | Cat | What it does |
 | --- | --- |
