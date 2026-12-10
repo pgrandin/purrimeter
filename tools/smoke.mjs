@@ -130,6 +130,7 @@ await page.tap('#help');
 check(await howtoUp() && await ev(() => __p.G.paused), 'the ? button pauses and shows How to play');
 await page.tap('#play');
 check(await ev(() => !__p.G.paused && __p.G.phase === 'build'), 'and Play goes back to the game');
+await step(0);
 check(s1.defeated > 0, `critters were defeated (${s1.defeated})`);
 
 // 4. Fast-forward to the boss on wave 5 with plenty of fish for Grandma.
