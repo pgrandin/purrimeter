@@ -168,6 +168,49 @@ await page.screenshot({ path: 'shots/08-live.png' });
 
 const final = await state();
 writeFileSync('shots/state.json', JSON.stringify({ final, errors, fails }, null, 2));
+
+// 7. A mid-wave save keeps purchases but does not pay the same rewards twice.
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
+await ev(() => {
+  __p.game.newGame();
+  __p.game.begin();
+  __p.game.build(4, 'yarn');
+  __p.game.startWave();
+  document.getElementById('overlay').hidden = true;
+});
+for (let i = 0; i < 60 && await ev(() => __p.G.waveEarned) === 0; i++) await step(1);
+const midwave = await ev(() => {
+  const built = __p.game.build(0, 'yarn');
+  const saved = JSON.parse(localStorage.getItem('purr.save'));
+  return { built, gold: Math.floor(__p.G.gold), earned: __p.G.waveEarned, saved };
+});
+check(midwave.built && midwave.saved.phase === 'wave' && midwave.saved.gold === midwave.gold &&
+  midwave.saved.debt === midwave.earned && midwave.saved.towers.some(t => t.i === 0 && t.kind === 'yarn'),
+'a mid-wave purchase saves the current fish and the rewards already counted');
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
+await page.tap('#continue');
+const replay = await ev(() => ({
+  phase: __p.G.phase,
+  gold: Math.floor(__p.G.gold),
+  debt: __p.G.replayDebt,
+  earned: __p.G.waveEarned,
+  tower: __p.G.towers[0]?.kind,
+}));
+check(replay.phase === 'wave' && replay.gold === midwave.saved.gold && replay.debt === midwave.saved.debt &&
+  replay.earned === 0 && replay.tower === 'yarn', 'Continue replays the wave with the purchase intact');
+for (let i = 0; i < 60 && await ev(() => __p.G.waveEarned) === 0; i++) await step(1);
+const repaid = await ev(() => ({
+  gold: Math.floor(__p.G.gold),
+  debt: __p.G.replayDebt,
+  earned: __p.G.waveEarned,
+}));
+check(repaid.debt === Math.max(0, replay.debt - repaid.earned) &&
+  repaid.gold === replay.gold + Math.max(0, repaid.earned - replay.debt),
+`replayed rewards are counted once (${JSON.stringify(repaid)})`);
+await shot('09-midwave-replay');
+
 check(errors.length === 0, `no page errors${errors.length ? ':\n  ' + errors.join('\n  ') : ''}`);
 await browser.close();
 if (fails.length) { console.error(`\n${fails.length} check(s) failed`); process.exit(1); }
