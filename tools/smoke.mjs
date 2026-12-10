@@ -60,7 +60,7 @@ await online.close();
 
 const offline = await offlineContext.newPage();
 await offline.setViewport({ width: 1180, height: 820, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await offline.setOffline(true);
+await offline.setOfflineMode(true);
 await offline.goto(url + '#test', { waitUntil: 'load' });
 await offline.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
 check(await offline.evaluate(() => !document.getElementById('overlay').hidden && document.querySelector('#overlay h1')?.textContent === 'Purrimeter'), 'a fresh tab reaches the title screen offline');
