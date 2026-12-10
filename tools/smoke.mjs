@@ -34,6 +34,14 @@ const shot = async name => {
   console.log('shot', name, JSON.stringify(await state()));
 };
 const grandma = async n => { for (let i = 0; i < n; i++) await page.tap('#grandma'); };
+const freshBuild = async () => {
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__p?.ready, { timeout: 60000 });
+  await page.tap('#play');
+  const ready = await ev(() => __p.G.phase === 'build' && document.getElementById('overlay').hidden);
+  await ev(() => { __p.resize(); __p.draw(); });
+  return ready;
+};
 
 // 1. Title screen, then Play.
 await shot('01-title');
@@ -56,11 +64,32 @@ const fingerAt = () => ev(() => {
   const r = f.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top };
 });
+
+// A fresh board waits for the first cat, and the wave button still starts wave 1 on an empty board.
+await step(25);
+check(await ev(() => __p.G.phase === 'build' && __p.G.wave === 0 && __p.G.nextT === 20),
+  'a fresh board keeps waiting after 25 seconds');
+check(await fingerAt() !== null, 'the first-placement hint stays visible while waiting');
 await step(0);
 let f = await fingerAt();
 check(f && Math.abs(f.x - pad.x) < 30 && Math.abs(f.y - pad.y) < 60, `a finger points at the middle cushion (${JSON.stringify(f)} vs ${JSON.stringify(pad)})`);
 await shot('01d-finger');
-await page.touchscreen.tap(pad.x, pad.y);
+await page.tap('#go');
+check(await ev(() => __p.G.phase === 'wave' && __p.G.wave === 1), 'the wave button starts wave 1 on an empty board');
+
+// Grandma Cat's first placement starts the same automatic countdown.
+check(await freshBuild(), 'a fresh game starts after the manual wave check');
+await page.tap('#grandma');
+check(await ev(() => __p.G.towers.filter(Boolean).length === 1), 'Grandma places the first cat');
+check(await ev(() => !__p.G.waitingForCat && __p.G.nextT === 20), 'Grandma starts the 20-second countdown');
+await step(19);
+check(await ev(() => __p.G.phase === 'build' && __p.G.wave === 0), 'the countdown keeps running before wave 1');
+await step(1.1);
+check(await ev(() => __p.G.phase === 'wave' && __p.G.wave === 1), 'Grandma\'s first cat starts wave 1 automatically');
+
+check(await freshBuild(), 'another fresh game starts for the player placement check');
+const playerPad = await ev(() => __p.pad(4));
+await page.touchscreen.tap(playerPad.x, playerPad.y);
 check(await ev(() => !document.getElementById('menu').hidden), 'tapping a cushion opens the build menu');
 await step(0);
 f = await fingerAt();
@@ -69,14 +98,20 @@ check(f && Math.abs(f.x - first.x) < 30 && Math.abs(f.y - first.y) < 40, 'then i
 await shot('02-build-menu');
 await page.tap('#menu button');
 check(await ev(() => __p.G.towers[4]?.kind === 'yarn'), 'the first menu button builds a Yarn Tabby on that cushion');
+check(await ev(() => !__p.G.waitingForCat && __p.G.nextT === 20), 'the player\'s first cat starts the 20-second countdown');
 await step(0);
 check(await fingerAt() === null, 'the finger goes away once a cat is placed');
 
-// 3. Grandma Cat spends the rest, then the first wave.
-await grandma(3);
+// 3. A second placement does not restart the countdown, and the first wave starts automatically.
+await step(5);
+await grandma(1);
+check(await ev(() => __p.G.nextT > 14 && __p.G.nextT < 16), 'another placement does not restart the countdown');
+await step(14);
+check(await ev(() => __p.G.phase === 'build' && __p.G.wave === 0), 'wave 1 waits for the full countdown');
+await step(1.1);
+check(await ev(() => __p.G.phase === 'wave' && __p.G.wave === 1), 'the first wave starts automatically after placement');
+await grandma(2);
 await step(0.1);
-await page.tap('#go');
-check(await ev(() => __p.G.phase === 'wave' && __p.G.wave === 1), 'the go button starts wave 1');
 for (let i = 0; i < 14; i++) await step(1);
 await shot('03-wave-1');
 for (let i = 0; i < 60 && (await ev(() => __p.G.phase)) === 'wave'; i++) await step(1);
@@ -87,6 +122,11 @@ check(await howtoUp() && await ev(() => __p.G.paused), 'the ? button pauses and 
 await page.tap('#play');
 check(await ev(() => !__p.G.paused && __p.G.phase === 'build'), 'and Play goes back to the game');
 check(s1.defeated > 0, `critters were defeated (${s1.defeated})`);
+check(await ev(() => __p.G.nextT > 0 && __p.G.nextT <= 10 && __p.G.nextMax === 10), 'later waves use the normal 10-second countdown');
+await step(9);
+check(await ev(() => __p.G.phase === 'build' && __p.G.wave === 1), 'wave 2 waits for its countdown');
+await step(1.1);
+check(await ev(() => __p.G.phase === 'wave' && __p.G.wave === 2), 'wave 2 starts automatically');
 
 // 4. Fast-forward to the boss on wave 5 with plenty of fish for Grandma.
 await ev(() => { __p.G.gold += 3000; });
@@ -128,6 +168,11 @@ check(await ev(() => __p.G.phase === 'lost'), 'running out of treats shows the s
 await shot('07-lost');
 await page.tap('#play');
 check(await ev(() => __p.G.phase === 'build' && __p.G.treats === 20), 'retry refills the treat jar');
+check(await ev(() => __p.G.nextT === 8 && __p.G.nextMax === 8), 'retry uses the normal 8-second countdown');
+await step(7);
+check(await ev(() => __p.G.phase === 'build'), 'retry waits for its countdown');
+await step(1.1);
+check(await ev(() => __p.G.phase === 'wave'), 'retry starts the wave automatically');
 
 // 6. The real requestAnimationFrame loop runs without errors.
 await ev(() => { for (const t of __p.G.towers) if (t) t.cd = 0; __p.run(); });

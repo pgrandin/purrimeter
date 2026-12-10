@@ -40,7 +40,7 @@ const TREATS = 20;
 export const hooks = { pop() {}, card() {}, lost() {} };
 export const G = {
   gold: 150, treats: TREATS, wave: 0, phase: 'title', speed: 1, paused: false, t: 0, idle: 0,
-  queue: [], spawnT: 0, nextT: 0, nextMax: 1, critters: [], towers: [], shots: [], fading: [],
+  queue: [], spawnT: 0, nextT: 0, nextMax: 1, waitingForCat: false, critters: [], towers: [], shots: [], fading: [],
   seen: new Set(), stats: { defeated: 0, built: 0, bites: 0, waves: 0, helps: 0 },
 };
 
@@ -60,6 +60,7 @@ export function init(scene, world, camera) {
 export function begin() {
   G.phase = 'build';
   G.nextT = G.nextMax = 20;
+  G.waitingForCat = true;
 }
 
 const hpScale = w => 1 + 0.17 * (w - 1) + 0.012 * (w - 1) ** 2;
@@ -299,6 +300,10 @@ function updTower(t, dt) {
 export function build(i, kind) {
   const d = CATS[kind];
   if (G.towers[i] || G.gold < d.cost || G.phase === 'title') return false;
+  if (G.waitingForCat) {
+    G.waitingForCat = false;
+    G.nextT = G.nextMax = 20;
+  }
   G.gold -= d.cost;
   G.idle = 0;
   G.stats.built++;
@@ -353,6 +358,7 @@ export function sell(i) {
 
 export function startWave() {
   if (G.phase !== 'build') return;
+  G.waitingForCat = false;
   if (G.wave > 0 && G.nextT > 1) G.gold += Math.floor(G.nextT); // a small bonus for not waiting
   G.wave++;
   G.queue = waveList(G.wave);
@@ -364,6 +370,7 @@ export function startWave() {
 function endWave() {
   G.phase = 'build';
   G.nextT = G.nextMax = 10;
+  G.waitingForCat = false;
   const b = 10 + 4 * G.wave;
   G.gold += b;
   G.stats.waves++;
@@ -390,6 +397,7 @@ export function retry() {
   G.queue = [];
   G.phase = 'build';
   G.nextT = G.nextMax = 8;
+  G.waitingForCat = false;
 }
 
 // Grandma Cat: a greedy helper that spends the fish where they cover the most path.
@@ -442,8 +450,10 @@ export function update(dt) {
   G.t += dt;
   G.idle += dt;
   if (G.phase === 'build') {
-    G.nextT -= dt;
-    if (G.nextT <= 0) startWave();
+    if (!G.waitingForCat) {
+      G.nextT -= dt;
+      if (G.nextT <= 0) startWave();
+    }
   } else if (G.phase === 'wave') {
     G.spawnT -= dt;
     while (G.queue.length && G.spawnT <= 0) {
